@@ -23,12 +23,25 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Nomo Cars - Hire Vehicles, Trucks, Boats & More",
-  description: "Experience premium transport services with Nomo Cars. Hire vehicles, trucks, boats, airplanes, and more.",
+  metadataBase: new URL("https://nomocars.com"),
+  title: "Vehicle Hire in Nigeria | Cars, Trucks & Boats | Nomo Cars",
+  description: "Find and hire cars, trucks, boats, and other transport through Nomo Cars. Connect with drivers and businesses for reliable transport services.",
+  applicationName: "Nomo Cars",
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+    },
+  },
   openGraph: {
-    title: "Nomo Cars - Hire Vehicles, Trucks, Boats & More",
-    description: "Experience premium transport services with Nomo Cars. Hire vehicles, trucks, boats, airplanes, and more.",
+    title: "Vehicle Hire in Nigeria | Cars, Trucks & Boats | Nomo Cars",
+    description: "Find and hire cars, trucks, boats, and other transport through Nomo Cars. Connect with drivers and businesses for reliable transport services.",
     siteName: "Nomo Cars",
+    type: "website",
+    locale: "en_NG",
+    url: "https://nomocars.com",
     images: [{
       url: "https://res.cloudinary.com/lab9viho/image/upload/v1783341679/vcuxhi9nkvnju9wjddmq.jpg",
       width: 1200,
@@ -38,8 +51,8 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "Nomo Cars - Hire Vehicles, Trucks, Boats & More",
-    description: "Experience premium transport services with Nomo Cars. Hire vehicles, trucks, boats, airplanes, and more.",
+    title: "Vehicle Hire in Nigeria | Cars, Trucks & Boats | Nomo Cars",
+    description: "Find and hire cars, trucks, boats, and other transport through Nomo Cars. Connect with drivers and businesses for reliable transport services.",
     images: ["https://res.cloudinary.com/lab9viho/image/upload/v1783341679/vcuxhi9nkvnju9wjddmq.jpg"]
   },
   icons: {
