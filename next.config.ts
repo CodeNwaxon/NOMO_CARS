@@ -6,7 +6,7 @@ const nextConfig: NextConfig = {
       {
         source: "/:path*",
         has: [{ type: "host", value: "nomocars.vercel.app" }],
-        destination: "https://nomocars.com/:path*",
+        destination: "https://www.nomocars.com/:path*",
         permanent: true,
       },
     ];
