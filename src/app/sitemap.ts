@@ -1,6 +1,6 @@
 import type { MetadataRoute } from "next";
 
-const siteUrl = "https://www.nomocars.com";
+const siteUrl = "https://nomocars.com";
 
 export default function sitemap(): MetadataRoute.Sitemap {
   return [

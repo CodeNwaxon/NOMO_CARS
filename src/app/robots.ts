@@ -16,6 +16,6 @@ export default function robots(): MetadataRoute.Robots {
         "/receipt/",
       ],
     },
-    sitemap: "https://www.nomocars.com/sitemap.xml",
+    sitemap: "https://nomocars.com/sitemap.xml",
   };
 }

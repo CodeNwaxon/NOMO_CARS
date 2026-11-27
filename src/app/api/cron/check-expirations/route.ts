@@ -1,18 +1,19 @@
 import { NextResponse } from "next/server";
 import { getAdminDb } from "@/lib/firebaseAdmin";
 import { sendEmail } from "@/lib/email";
+import { sendInactiveUserReminders } from "@/lib/inactiveUserReminders";
 
 // This is designed to be triggered by a Vercel Cron Job daily
 export async function GET(request: Request) {
   try {
     const authHeader = request.headers.get("authorization");
-    
-    // In Vercel, cron jobs send a Bearer token matching CRON_SECRET if configured.
-    // If you don't have CRON_SECRET, you can disable this check or use a custom secret.
-    if (process.env.CRON_SECRET) {
-      if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
-        return new NextResponse("Unauthorized", { status: 401 });
-      }
+
+    if (!process.env.CRON_SECRET) {
+      console.error("CRON_SECRET is required for scheduled jobs");
+      return new NextResponse("Cron secret is not configured", { status: 500 });
+    }
+    if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+      return new NextResponse("Unauthorized", { status: 401 });
     }
 
     const now = Date.now();
@@ -124,6 +125,8 @@ export async function GET(request: Request) {
       }
     }
 
+    const inactiveReminderResults = await sendInactiveUserReminders(adminDb, now);
+
     // User history clearing only hides transactions. Remove records after 365 days.
     const transactionCutoff = new Date(now - 365 * 24 * 60 * 60 * 1000).toISOString();
     const oldTransactions = await adminDb.collection("transactions")
@@ -163,7 +166,14 @@ export async function GET(request: Request) {
     }
     if (requestDeletesInBatch > 0) await requestBatch.commit();
 
-    return NextResponse.json({ success: true, emailedCount, deletedTransactionCount, deletedRequestCount });
+    return NextResponse.json({
+      success: inactiveReminderResults.failedCount === 0,
+      emailedCount,
+      inactiveReminderSentCount: inactiveReminderResults.sentCount,
+      inactiveReminderFailedCount: inactiveReminderResults.failedCount,
+      deletedTransactionCount,
+      deletedRequestCount,
+    });
   } catch (error) {
     console.error("Cron Error:", error);
     return new NextResponse("Internal Server Error", { status: 500 });

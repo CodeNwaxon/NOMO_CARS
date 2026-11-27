@@ -11,6 +11,7 @@ import { useVIPLimits } from "@/hooks/useVIPLimits";
 import { useNotifications } from "@/context/NotificationContext";
 import ImageViewerOverlay from "@/components/ImageViewerOverlay";
 import ChatOverlay from "@/components/ChatOverlay";
+import { sendBidStatusEmail } from "@/actions/notify";
 
 export default function CreateBidPage() {
   const router = useRouter();
@@ -241,6 +242,20 @@ const NIGERIAN_STATES = [
     await updateDoc(doc(db, "requests", selectedRequest.id), { status: "assigned", selectedDriverId: bid.driverId, selectedBidId: bid.id, selectedDriverName: bid.driverName });
 
     toast.success("Driver selected successfully!");
+
+    if (bid.driverId && user) {
+      try {
+        const emailResult = await sendBidStatusEmail(
+          await user.getIdToken(),
+          selectedRequest.id,
+          bid.id,
+          "bid-accepted"
+        );
+        if (!emailResult.success) console.error("Accepted bid email was not sent:", emailResult.error);
+      } catch (error) {
+        console.error("Accepted bid email failed:", error);
+      }
+    }
 
     if (bid.driverId) {
       // Update driver's jobs won count

@@ -1,7 +1,125 @@
 "use server";
 
+import { getAuth } from "firebase-admin/auth";
 import { sendEmail } from "@/lib/email";
 import { getAdminDb } from "@/lib/firebaseAdmin"; // Ensure we use firebaseAdmin for server-side queries if needed
+
+function escapeEmailHtml(value: string): string {
+  return value.replace(/[&<>"']/g, (character) => {
+    const entities: Record<string, string> = {
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#39;",
+    };
+    return entities[character];
+  });
+}
+
+async function getUserEmail(userId: string, userData?: FirebaseFirestore.DocumentData) {
+  const profileEmail = typeof userData?.email === "string" ? userData.email.trim() : "";
+  if (profileEmail) return profileEmail;
+  return (await getAuth().getUser(userId)).email || "";
+}
+
+export async function sendBidStatusEmail(
+  idToken: string,
+  requestId: string,
+  bidId: string,
+  event: "bid-placed" | "bid-accepted"
+) {
+  try {
+    if (!idToken || !requestId || !bidId) {
+      return { success: false, error: "Missing bid notification details" };
+    }
+
+    const caller = await getAuth().verifyIdToken(idToken);
+    const db = getAdminDb();
+    const requestRef = db.collection("requests").doc(requestId);
+    const bidRef = requestRef.collection("bids").doc(bidId);
+    const [requestSnapshot, bidSnapshot] = await Promise.all([
+      requestRef.get(),
+      bidRef.get(),
+    ]);
+
+    if (!requestSnapshot.exists || !bidSnapshot.exists) {
+      return { success: false, error: "Request or bid not found" };
+    }
+
+    const request = requestSnapshot.data()!;
+    const bid = bidSnapshot.data()!;
+    const driverId = typeof bid.driverId === "string" ? bid.driverId : "";
+    const passengerId = typeof request.passengerId === "string" ? request.passengerId : "";
+    let recipientId: string;
+    let recipientName: string;
+    let subject: string;
+    let title: string;
+    let message: string;
+    let link: string;
+
+    if (event === "bid-placed") {
+      if (
+        caller.uid !== driverId ||
+        !passengerId ||
+        request.status !== "open" ||
+        bid.status === "withdrawn"
+      ) {
+        return { success: false, error: "Bid is not eligible for notification" };
+      }
+
+      recipientId = passengerId;
+      recipientName = typeof request.passengerName === "string" ? request.passengerName : "Passenger";
+      subject = "A driver placed a bid on your Nomo Cars request";
+      title = "New bid received";
+      message = `${typeof bid.driverName === "string" ? bid.driverName : "A driver"} placed a bid of ₦${Number(bid.amount || 0).toLocaleString()} on your ${typeof request.category === "string" ? request.category : "transport"} request.`;
+      link = `/passenger/create-bid?tab=browse&highlight=${encodeURIComponent(requestId)}`;
+    } else if (event === "bid-accepted") {
+      if (
+        caller.uid !== passengerId ||
+        request.status !== "assigned" ||
+        request.selectedBidId !== bidId ||
+        request.selectedDriverId !== driverId ||
+        !driverId
+      ) {
+        return { success: false, error: "Accepted bid is not eligible for notification" };
+      }
+
+      recipientId = driverId;
+      recipientName = typeof bid.driverName === "string" ? bid.driverName : "Driver";
+      subject = "Your Nomo Cars bid was accepted";
+      title = "Bid accepted";
+      message = `Your bid was accepted for a ${typeof request.category === "string" ? request.category : "transport"} request to ${typeof request.destinationCity === "string" ? request.destinationCity : "the passenger's destination"}.`;
+      link = "/driver/bid-for-jobs";
+    } else {
+      return { success: false, error: "Unknown bid notification event" };
+    }
+
+    const recipientSnapshot = await db.collection("users").doc(recipientId).get();
+    const email = await getUserEmail(recipientId, recipientSnapshot.data());
+    if (!email) return { success: false, error: "Recipient has no email address" };
+
+    const appUrl = (process.env.NEXT_PUBLIC_APP_URL || "https://nomocars.com").replace(/\/+$/, "");
+    const html = `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; color: #222;">
+        <h2 style="color: #2563eb;">${escapeEmailHtml(title)}</h2>
+        <p>Hello ${escapeEmailHtml(recipientName)},</p>
+        <p>${escapeEmailHtml(message)}</p>
+        <p><a href="${appUrl}${link}" style="display: inline-block; background: #2563eb; color: #fff; padding: 12px 20px; border-radius: 6px; text-decoration: none;">View on Nomo Cars</a></p>
+      </div>
+    `;
+
+    const result = await sendEmail(email, subject, html, {
+      idempotencyKey: `bid-${event}-${requestId}-${bidId}`,
+    });
+    return result.success
+      ? { success: true }
+      : { success: false, error: "Email provider rejected the notification" };
+  } catch (error) {
+    console.error("Error sending bid status email:", error);
+    return { success: false, error: "Failed to send bid status email" };
+  }
+}
 
 export async function sendApprovalEmail(userId: string, type: "driver" | "vehicle", itemName: string) {
   try {

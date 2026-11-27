@@ -129,6 +129,38 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     };
   }, []);
 
+  useEffect(() => {
+    if (!user) return;
+
+    let lastRecordedAt = 0;
+    const recordActivity = () => {
+      const now = Date.now();
+      if (now - lastRecordedAt < 6 * 60 * 60 * 1000) return;
+
+      lastRecordedAt = now;
+      void setDoc(doc(db, "users", user.uid), { lastActiveAt: now }, { merge: true })
+        .catch((error) => console.error("Failed to record user activity:", error));
+    };
+    const recordVisibleActivity = () => {
+      if (document.visibilityState === "visible") recordActivity();
+    };
+
+    recordActivity();
+    window.addEventListener("pointerdown", recordActivity, { passive: true });
+    window.addEventListener("keydown", recordActivity);
+    window.addEventListener("scroll", recordActivity, { passive: true });
+    window.addEventListener("focus", recordActivity);
+    document.addEventListener("visibilitychange", recordVisibleActivity);
+
+    return () => {
+      window.removeEventListener("pointerdown", recordActivity);
+      window.removeEventListener("keydown", recordActivity);
+      window.removeEventListener("scroll", recordActivity);
+      window.removeEventListener("focus", recordActivity);
+      document.removeEventListener("visibilitychange", recordVisibleActivity);
+    };
+  }, [user]);
+
   const signInWithGoogle = async () => {
     try {
       setLoading(true);

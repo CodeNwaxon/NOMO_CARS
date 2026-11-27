@@ -1,22 +1,31 @@
 import { Resend } from "resend";
 
-// Initialize Resend with the API key from environment variables
-// It will throw a warning if the key is missing but we'll use a placeholder for now
-const resendApiKey = process.env.RESEND_API_KEY || "re_123456789";
-const resend = new Resend(resendApiKey);
-
-export const sendEmail = async (to: string, subject: string, html: string) => {
+export const sendEmail = async (
+  to: string,
+  subject: string,
+  html: string,
+  options?: { idempotencyKey?: string }
+) => {
   try {
-    const data = await resend.emails.send({
+    const resendApiKey = process.env.RESEND_API_KEY;
+    if (!resendApiKey) throw new Error("RESEND_API_KEY is required to send email");
+
+    const resend = new Resend(resendApiKey);
+    const { data, error } = await resend.emails.send({
       from: "Nomo Cars <noreply@nomocars.com>",
       to: [to],
-      subject: subject,
-      html: html,
-    });
+      subject,
+      html,
+    }, options);
+    if (error) {
+      console.error("Failed to send email:", error);
+      return { success: false as const, error };
+    }
+
     console.log("Email sent successfully:", data);
-    return { success: true, data };
+    return { success: true as const, data };
   } catch (error) {
     console.error("Failed to send email:", error);
-    return { success: false, error };
+    return { success: false as const, error };
   }
 };

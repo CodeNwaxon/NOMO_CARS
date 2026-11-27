@@ -9,6 +9,7 @@ import { db } from "@/lib/firebase";
 import { useAuth } from "@/context/AuthContext";
 import { useVIPLimits } from "@/hooks/useVIPLimits";
 import ChatOverlay from "@/components/ChatOverlay";
+import { sendBidStatusEmail } from "@/actions/notify";
 
 export default function BidForJobsPage() {
   const router = useRouter();
@@ -128,6 +129,18 @@ export default function BidForJobsPage() {
         transaction.set(bidRef, bidData);
         transaction.update(requestRef, { bidCount: Number(requestSnapshot.data().bidCount || 0) + 1 });
       });
+
+      try {
+        const emailResult = await sendBidStatusEmail(
+          await user.getIdToken(),
+          selectedRequest.id,
+          user.uid,
+          "bid-placed"
+        );
+        if (!emailResult.success) console.error("Passenger bid email was not sent:", emailResult.error);
+      } catch (error) {
+        console.error("Passenger bid email failed:", error);
+      }
 
       // Notify the passenger
       if (selectedRequest.passengerId) {

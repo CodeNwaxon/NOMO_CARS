@@ -4,7 +4,7 @@
  * - Email templates (payment.ts)
  * - Chat link filtering (ChatOverlay.tsx)
  */
-export const websiteLink = "https://www.nomocars.com";
+export const websiteLink = "https://nomocars.com";
 
 // Ticket Collection Policy Variables
 export const startTicketCollection = true;
