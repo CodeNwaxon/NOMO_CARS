@@ -646,6 +646,78 @@ export default function ManageAdminsPage() {
               )}
             </div>
 
+            {/* Site Maintenance Section */}
+            <div className="glass-panel p-4 md:p-6 rounded-lg md:rounded-xl border border-card-border/50 shadow-sm">
+              <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 mb-4">
+                <div>
+                  <h2 className="text-xl font-bold flex items-center gap-2">
+                    <Shield className="w-5 h-5" /> Site Maintenance Mode
+                  </h2>
+                  <p className="text-sm text-foreground/60 mt-1">
+                    Lock down the site and show a maintenance page to visitors.
+                  </p>
+                </div>
+
+                <button
+                  onClick={initiateMaintenanceToggle}
+                  className={`px-6 py-2.5 rounded-xl font-bold text-sm transition-all flex items-center gap-2 shadow-sm ${maintenanceSettings.isActive
+                      ? "bg-red-100 text-red-600 hover:bg-red-200 dark:bg-red-900/30 dark:text-red-400 border border-red-200 dark:border-red-800"
+                      : "bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700 border border-gray-200 dark:border-gray-700"
+                    }`}
+                >
+                  {maintenanceSettings.isActive ? "Maintenance is ON" : "Maintenance is OFF"}
+                </button>
+              </div>
+
+              {maintenanceSettings.isActive && (
+                <div className="bg-red-50 dark:bg-red-900/10 border border-red-100 dark:border-red-900/30 rounded-xl p-4 flex items-center gap-3">
+                  <div className="w-2 h-2 rounded-full bg-red-500 animate-pulse"></div>
+                  <span className="text-sm text-red-700 dark:text-red-400 font-medium">
+                    Site is currently blocked for {maintenanceSettings.mode === "all" ? "everyone (including admins)" : "regular users (admins can still access)"}.
+                  </span>
+                </div>
+              )}
+            </div>
+
+            {/* Password Section */}
+            <div className="glass-panel p-4 md:p-6 rounded-lg md:rounded-xl border border-card-border/50 shadow-sm">
+              <h2 className="text-xl font-bold mb-6 flex items-center gap-2"><Lock className="w-5 h-5" /> Master Password</h2>
+              <p className="text-xs text-foreground/60 mb-6">This password is required by admins to save sensitive changes (like ticket prices).</p>
+
+              <div className="space-y-4">
+                <div>
+                  <label className="block text-sm font-medium mb-1">Old Password</label>
+                  <input
+                    type="password"
+                    value={oldPassword}
+                    onChange={(e) => setOldPassword(e.target.value)}
+                    onKeyDown={(e) => e.key === 'Enter' && savePassword()}
+                    className="w-full bg-white dark:bg-slate-950 border border-gray-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 rounded-xl px-4 py-3 shadow-sm focus:ring-1 focus:ring-brand-primary focus:outline-none transition-all"
+                    placeholder="Enter current password"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium mb-1">New Password</label>
+                  <input
+                    type="password"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    onKeyDown={(e) => e.key === 'Enter' && savePassword()}
+                    className="w-full bg-white dark:bg-slate-950 border border-gray-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 rounded-xl px-4 py-3 shadow-sm focus:ring-1 focus:ring-brand-primary focus:outline-none transition-all"
+                    placeholder="Enter new password"
+                  />
+                </div>
+                <button
+                  onClick={savePassword}
+                  disabled={savingPassword}
+                  className="w-full bg-brand-accent text-white font-bold py-3 rounded-xl flex items-center justify-center gap-2 shadow-md hover:bg-brand-accent/90 transition mt-2"
+                >
+                  {savingPassword ? <Loader2 className="w-5 h-5 animate-spin" /> : <Save className="w-5 h-5" />}
+                  Change Password
+                </button>
+              </div>
+            </div>
+
           </div>
 
           {/* RIGHT COLUMN */}
@@ -761,77 +833,6 @@ export default function ManageAdminsPage() {
               </div>
             </div>
 
-            {/* Site Maintenance Section */}
-            <div className="glass-panel p-4 md:p-6 rounded-lg md:rounded-xl border border-card-border/50 shadow-sm">
-              <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 mb-4">
-                <div>
-                  <h2 className="text-xl font-bold flex items-center gap-2">
-                    <Shield className="w-5 h-5" /> Site Maintenance Mode
-                  </h2>
-                  <p className="text-sm text-foreground/60 mt-1">
-                    Lock down the site and show a maintenance page to visitors.
-                  </p>
-                </div>
-
-                <button
-                  onClick={initiateMaintenanceToggle}
-                  className={`px-6 py-2.5 rounded-xl font-bold text-sm transition-all flex items-center gap-2 shadow-sm ${maintenanceSettings.isActive
-                      ? "bg-red-100 text-red-600 hover:bg-red-200 dark:bg-red-900/30 dark:text-red-400 border border-red-200 dark:border-red-800"
-                      : "bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700 border border-gray-200 dark:border-gray-700"
-                    }`}
-                >
-                  {maintenanceSettings.isActive ? "Maintenance is ON" : "Maintenance is OFF"}
-                </button>
-              </div>
-
-              {maintenanceSettings.isActive && (
-                <div className="bg-red-50 dark:bg-red-900/10 border border-red-100 dark:border-red-900/30 rounded-xl p-4 flex items-center gap-3">
-                  <div className="w-2 h-2 rounded-full bg-red-500 animate-pulse"></div>
-                  <span className="text-sm text-red-700 dark:text-red-400 font-medium">
-                    Site is currently blocked for {maintenanceSettings.mode === "all" ? "everyone (including admins)" : "regular users (admins can still access)"}.
-                  </span>
-                </div>
-              )}
-            </div>
-
-            {/* Password Section */}
-            <div className="glass-panel p-4 md:p-6 rounded-lg md:rounded-xl border border-card-border/50 shadow-sm">
-              <h2 className="text-xl font-bold mb-6 flex items-center gap-2"><Lock className="w-5 h-5" /> Master Password</h2>
-              <p className="text-xs text-foreground/60 mb-6">This password is required by admins to save sensitive changes (like ticket prices).</p>
-
-              <div className="space-y-4">
-                <div>
-                  <label className="block text-sm font-medium mb-1">Old Password</label>
-                  <input
-                    type="password"
-                    value={oldPassword}
-                    onChange={(e) => setOldPassword(e.target.value)}
-                    onKeyDown={(e) => e.key === 'Enter' && savePassword()}
-                    className="w-full bg-white dark:bg-slate-950 border border-gray-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 rounded-xl px-4 py-3 shadow-sm focus:ring-1 focus:ring-brand-primary focus:outline-none transition-all"
-                    placeholder="Enter current password"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium mb-1">New Password</label>
-                  <input
-                    type="password"
-                    value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
-                    onKeyDown={(e) => e.key === 'Enter' && savePassword()}
-                    className="w-full bg-white dark:bg-slate-950 border border-gray-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 rounded-xl px-4 py-3 shadow-sm focus:ring-1 focus:ring-brand-primary focus:outline-none transition-all"
-                    placeholder="Enter new password"
-                  />
-                </div>
-                <button
-                  onClick={savePassword}
-                  disabled={savingPassword}
-                  className="w-full bg-brand-accent text-white font-bold py-3 rounded-xl flex items-center justify-center gap-2 shadow-md hover:bg-brand-accent/90 transition mt-2"
-                >
-                  {savingPassword ? <Loader2 className="w-5 h-5 animate-spin" /> : <Save className="w-5 h-5" />}
-                  Change Password
-                </button>
-              </div>
-            </div>
           </div>
         </div>
 
