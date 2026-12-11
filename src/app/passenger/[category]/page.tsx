@@ -190,21 +190,9 @@ export default function CategoryVehicles() {
 
             return locMatches && destMatches;
           }).sort((a, b) => {
-            // Prioritize owners/drivers who uploaded an operating license (especially for ships/airplanes)
-            const hasLicenseA = a.documents?.license ? 1 : 0;
-            const hasLicenseB = b.documents?.license ? 1 : 0;
-            if (hasLicenseA !== hasLicenseB) {
-              return hasLicenseB - hasLicenseA;
-            }
-
-            // Then fallback to VIP stars
             const vipDiff = (b.driverVipStars || 0) - (a.driverVipStars || 0);
             if (vipDiff !== 0) return vipDiff;
-            
-            // Then fallback to experience/jobs won
-            const levelA = Math.floor((a.driverJobsWon || 0) / 2);
-            const levelB = Math.floor((b.driverJobsWon || 0) / 2);
-            return levelB - levelA;
+            return (b.driverRating || 0) - (a.driverRating || 0);
           });
 
           const displayedVehicles = filteredVehicles.slice(0, visibleCount);
@@ -400,6 +388,14 @@ export default function CategoryVehicles() {
                                   {[v.driverState, v.driverCity].filter(Boolean).join("/")}
                                 </p>
                               )}
+                              <div className="flex items-center gap-0.5 mt-1" aria-label={`${(v.driverRating || 0).toFixed(1)} out of 5 customer rating`}>
+                                {[1, 2, 3, 4, 5].map((star) => (
+                                  <Star key={star} className={`w-3 h-3 ${star <= Math.round(v.driverRating || 0) ? "text-yellow-500 fill-yellow-500" : "text-gray-300 dark:text-gray-600"}`} />
+                                ))}
+                                <span className="text-[9px] md:text-[10px] text-foreground/60 ml-1">
+                                  {v.driverReviewCount ? `${v.driverRating.toFixed(1)} (${v.driverReviewCount})` : "No reviews"}
+                                </span>
+                              </div>
                             </div>
 
                             <div className="mt-auto flex gap-2 w-full border-t border-card-border pt-2 md:pt-3">

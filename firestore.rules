@@ -120,6 +120,35 @@ service cloud.firestore {
       allow update, delete: if request.auth != null && resource.data.userId == request.auth.uid;
     }
 
+    // Driver reviews are stored under a deterministic reviewer ID so each user can
+    // have only one review per driver until they delete it.
+    match /driverReviews/{driverId}/reviews/{reviewerId} {
+      allow get, list: if true;
+      allow create: if request.auth != null
+        && request.auth.uid == reviewerId
+        && reviewerId != driverId
+        && exists(/databases/$(database)/documents/users/$(driverId))
+        && get(/databases/$(database)/documents/users/$(driverId)).data.role == 'driver'
+        && !exists(/databases/$(database)/documents/driverReviews/$(driverId)/reviews/$(reviewerId))
+        && request.resource.data.keys().hasOnly(['reviewerId', 'userName', 'userImage', 'rating', 'comment', 'createdAt'])
+        && request.resource.data.keys().hasAll(['reviewerId', 'userName', 'userImage', 'rating', 'comment', 'createdAt'])
+        && request.resource.data.reviewerId == request.auth.uid
+        && request.resource.data.userName is string
+        && request.resource.data.userName.size() > 0
+        && request.resource.data.userName.size() <= 100
+        && (request.resource.data.userImage == null
+          || (request.resource.data.userImage is string && request.resource.data.userImage.size() <= 2048))
+        && request.resource.data.rating is int
+        && request.resource.data.rating >= 1
+        && request.resource.data.rating <= 5
+        && request.resource.data.comment is string
+        && request.resource.data.comment.size() > 0
+        && request.resource.data.comment.size() <= 1000
+        && request.resource.data.createdAt == request.time;
+      allow update: if false;
+      allow delete: if request.auth != null && request.auth.uid == reviewerId;
+    }
+
     // Admin Settings collection
     match /adminSettings/{docId} {
       allow read: if true;

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminDb } from "@/lib/firebaseAdmin";
 import { hasValidTicket } from "@/lib/constants";
+import { fetchDriverRatings } from "@/lib/driverRatings";
 
 function normalizeSearchText(value: unknown) {
   return String(value || "")
@@ -117,8 +118,16 @@ export async function GET(request: NextRequest) {
       }
     });
 
-    // Sort by VIP stars descending
-    matchedDrivers.sort((a, b) => (b.vipStars || 0) - (a.vipStars || 0));
+    const driverRatings = await fetchDriverRatings(adminDb, matchedDrivers.map((driver) => driver.id));
+    matchedDrivers.forEach((driver) => {
+      driver.driverRating = driverRatings[driver.id]?.average || 0;
+      driver.driverReviewCount = driverRatings[driver.id]?.count || 0;
+    });
+
+    matchedDrivers.sort((a, b) =>
+      (b.vipStars || 0) - (a.vipStars || 0) ||
+      b.driverRating - a.driverRating
+    );
 
     const paginatedDrivers = matchedDrivers.slice(offset, offset + limit);
     const hasMore = offset + limit < matchedDrivers.length;

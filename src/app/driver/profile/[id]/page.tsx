@@ -2,9 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { doc, getDoc, collection, query, where, getDocs, setDoc, deleteDoc, updateDoc, increment } from "firebase/firestore";
+import { doc, getDoc, collection, query, where, getDocs, setDoc, deleteDoc, updateDoc, increment, orderBy, serverTimestamp, Timestamp } from "firebase/firestore";
 import { db } from "@/lib/firebase";
-import { Loader2, ArrowLeft, Star, MapPin, Car, Phone, ShieldOff, Heart, MessageCircle, AlertTriangle, Flag, Eye } from "lucide-react";
+import { Loader2, ArrowLeft, Star, MapPin, Car, Phone, ShieldOff, Heart, MessageCircle, AlertTriangle, Flag, Eye, Trash2 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { toast } from "react-hot-toast";
 import ChatButton from "@/components/ChatButton";
@@ -14,16 +14,34 @@ import ReportUserOverlay from "@/components/ReportUserOverlay";
 import ImageViewerOverlay from "@/components/ImageViewerOverlay";
 import HireContactOverlay from "@/components/HireContactOverlay";
 
+interface DriverReview {
+  id: string;
+  reviewerId: string;
+  userName: string;
+  userImage: string | null;
+  rating: number;
+  comment: string;
+  createdAt: Timestamp | Date | null;
+}
+
 export default function DriverProfilePage() {
   const params = useParams();
   const driverId = params.id as string;
   const router = useRouter();
-  const { user, signInWithGoogle } = useAuth();
+  const { user, profile, signInWithGoogle } = useAuth();
   const searchParams = useSearchParams();
   const autoOpenChat = searchParams.get("chat") === "open";
 
   const [driver, setDriver] = useState<any>(null);
   const [vehicles, setVehicles] = useState<any[]>([]);
+  const [reviews, setReviews] = useState<DriverReview[]>([]);
+  const [loadingReviews, setLoadingReviews] = useState(true);
+  const [newReviewRating, setNewReviewRating] = useState(0);
+  const [newReviewComment, setNewReviewComment] = useState("");
+  const [showRatingWarning, setShowRatingWarning] = useState(false);
+  const [isSubmittingReview, setIsSubmittingReview] = useState(false);
+  const [deletingReview, setDeletingReview] = useState(false);
+  const [showDeleteConfirmation, setShowDeleteConfirmation] = useState(false);
   const [loading, setLoading] = useState(true);
   const [isFavorited, setIsFavorited] = useState(false);
   const [isTogglingFavorite, setIsTogglingFavorite] = useState(false);
@@ -88,6 +106,40 @@ export default function DriverProfilePage() {
     fetchFavoriteStatus();
   }, [user, driverId]);
 
+  useEffect(() => {
+    const fetchReviews = async () => {
+      setLoadingReviews(true);
+      try {
+        const reviewsQuery = query(
+          collection(db, "driverReviews", driverId, "reviews"),
+          orderBy("createdAt", "desc")
+        );
+        const snapshot = await getDocs(reviewsQuery);
+        setReviews(snapshot.docs.map((reviewDoc) => {
+          const data = reviewDoc.data();
+          return {
+            id: reviewDoc.id,
+            reviewerId: typeof data.reviewerId === "string" ? data.reviewerId : reviewDoc.id,
+            userName: typeof data.userName === "string" ? data.userName : "Customer",
+            userImage: typeof data.userImage === "string" ? data.userImage : null,
+            rating: typeof data.rating === "number" ? data.rating : 0,
+            comment: typeof data.comment === "string" ? data.comment : "",
+            createdAt: data.createdAt instanceof Timestamp ? data.createdAt : null,
+          };
+        }));
+      } catch (error) {
+        console.error("Error fetching driver reviews:", error);
+        toast.error("Unable to load driver reviews.");
+      } finally {
+        setLoadingReviews(false);
+      }
+    };
+
+    if (driverId) {
+      fetchReviews();
+    }
+  }, [driverId]);
+
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center">
@@ -120,17 +172,94 @@ export default function DriverProfilePage() {
     );
   }
 
-  const renderStars = (rating: number = 5) => {
-    return Array.from({ length: 5 }).map((_, i) => (
-      <Star
-        key={i}
-        className={`w-4 h-4 md:w-5 md:h-5 ${i < rating ? "text-yellow-500 fill-yellow-500" : "text-foreground/20"}`}
-      />
-    ));
+  const averageRating = reviews.length
+    ? reviews.reduce((total, review) => total + review.rating, 0) / reviews.length
+    : 0;
+  const renderStars = (rating: number, size = "w-4 h-4 md:w-5 md:h-5") => (
+    Array.from({ length: 5 }).map((_, i) => {
+      const fillPercent = Math.max(0, Math.min(1, rating - i)) * 100;
+      return (
+        <span key={i} className={`relative inline-flex ${size}`}>
+          <Star className="absolute inset-0 h-full w-full text-foreground/20" />
+          <span
+            className="absolute inset-0 overflow-hidden"
+            style={{ clipPath: `inset(0 ${100 - fillPercent}% 0 0)` }}
+          >
+            <Star className="h-full w-full text-yellow-500 fill-yellow-500" />
+          </span>
+        </span>
+      );
+    })
+  );
+
+  const submitReview = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const comment = newReviewComment.trim();
+    if (!user) return;
+    if (newReviewRating < 1 || newReviewRating > 5) {
+      setShowRatingWarning(true);
+      return;
+    }
+    if (!comment || comment.length > 1000 || reviews.some((review) => review.id === user.uid)) return;
+
+    setShowRatingWarning(false);
+    setIsSubmittingReview(true);
+    try {
+      const displayName = [profile?.firstName, profile?.lastName].filter(Boolean).join(" ");
+      const reviewerName = profile?.username || displayName || user.displayName || "Customer";
+      const reviewerImage = profile?.displayImage || user.photoURL || null;
+      await setDoc(doc(db, "driverReviews", driverId, "reviews", user.uid), {
+        reviewerId: user.uid,
+        userName: reviewerName,
+        userImage: reviewerImage,
+        rating: newReviewRating,
+        comment,
+        createdAt: serverTimestamp(),
+      });
+      setReviews((current) => [{
+        id: user.uid,
+        reviewerId: user.uid,
+        userName: reviewerName,
+        userImage: reviewerImage,
+        rating: newReviewRating,
+        comment,
+        createdAt: new Date(),
+      }, ...current]);
+      setNewReviewComment("");
+      setNewReviewRating(0);
+      toast.success("Your review has been posted.");
+    } catch (error) {
+      console.error("Error submitting driver review:", error);
+      toast.error("Unable to post your review. You may have already reviewed this driver.");
+    } finally {
+      setIsSubmittingReview(false);
+    }
+  };
+
+  const requestDeleteReview = () => {
+    if (!user || !reviews.some((review) => review.id === user.uid)) return;
+    setShowDeleteConfirmation(true);
+  };
+
+  const removeReview = async () => {
+    if (!user || !reviews.some((review) => review.id === user.uid)) return;
+    setDeletingReview(true);
+    try {
+      await deleteDoc(doc(db, "driverReviews", driverId, "reviews", user.uid));
+      setReviews((current) => current.filter((review) => review.id !== user.uid));
+      setShowDeleteConfirmation(false);
+      toast.success("Your review has been deleted.");
+    } catch (error) {
+      console.error("Error deleting driver review:", error);
+      toast.error("Unable to delete your review.");
+    } finally {
+      setDeletingReview(false);
+    }
   };
 
   const hasActiveTicket = driver.ticketExpiry ? new Date(driver.ticketExpiry) > new Date() : false;
   const isOwnProfile = user?.uid === driverId;
+  const userReview = user ? reviews.find((review) => review.id === user.uid) : null;
 
   const toggleFavorite = async () => {
     if (!user) {
@@ -238,10 +367,14 @@ export default function DriverProfilePage() {
 
             <div className="flex flex-col items-center md:items-start bg-card-border/50 px-4 py-2 rounded-xl mb-4 w-max mx-auto md:mx-0 shadow-inner">
               <div className="flex items-center gap-1">
-                {renderStars(Math.min(5, Math.floor((driver.jobsWon || 0) / 2)))}
-                <span className="ml-1.5 md:ml-2 font-bold text-xs md:text-sm uppercase text-brand-primary">Level {Math.min(5, Math.floor((driver.jobsWon || 0) / 2))}</span>
+                {renderStars(averageRating)}
+                <span className="ml-1.5 md:ml-2 font-bold text-xs md:text-sm text-brand-primary">
+                  {reviews.length ? averageRating.toFixed(1) : "No Ratings"}
+                </span>
               </div>
-              <span className="text-[10px] text-foreground/60 font-medium text-center md:text-left">{driver.jobsWon || 0} jobs won</span>
+              <span className="text-[10px] text-foreground/60 font-medium text-center md:text-left">
+                {reviews.length} customer {reviews.length === 1 ? "review" : "reviews"} · {driver.jobsWon || 0} jobs won
+              </span>
             </div>
 
             <div className="space-y-3 mb-4 md:mb-6">
@@ -416,6 +549,157 @@ export default function DriverProfilePage() {
             ))}
           </div>
         )}
+        <hr className="mx-4 my-8 border-gray-300 dark:border-gray-700" />
+        <section className="mx-4 mb-8" aria-labelledby="driver-reviews-heading">
+          <div className="mb-5">
+            <h3 id="driver-reviews-heading" className="text-xl md:text-2xl font-bold">Reviews</h3>
+            <p className="max-w-full overflow-x-auto text-xs md:text-sm text-gray-400 dark:text-gray-500 -mt-2 whitespace-nowrap md:whitespace-normal md:overflow-visible">Share your experience to help others choose this driver.</p>
+          </div>
+
+          {!isOwnProfile && (
+            <div className="mb-6">
+              {!user ? (
+                <button
+                  type="button"
+                  onClick={() => void signInWithGoogle()}
+                  className="block w-fit px-3 py-2 text-xs md:px-5 md:py-2.5 md:text-base rounded-xl bg-brand-primary text-white font-semibold hover:bg-brand-primary/90 transition-colors"
+                >
+                  Sign in / Sign up to leave a review
+                </button>
+              ) : !userReview ? (
+                <form onSubmit={submitReview} className="space-y-3">
+                  <fieldset>
+                    <div className="flex items-center gap-1" role="group" aria-label="Driver rating">
+                      {Array.from({ length: 5 }, (_, index) => {
+                        const rating = index + 1;
+                        return (
+                          <button
+                            key={rating}
+                            type="button"
+                            onClick={() => {
+                              setNewReviewRating(rating);
+                              setShowRatingWarning(false);
+                            }}
+                            aria-label={`Rate ${rating} out of 5 stars`}
+                            aria-pressed={newReviewRating === rating}
+                            className="p-1 rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-primary"
+                          >
+                            <Star className={`w-6 h-6 ${rating <= newReviewRating ? "text-yellow-500 fill-yellow-500" : "text-foreground/30"}`} />
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {newReviewRating === 0 && (
+                      <p
+                        role={showRatingWarning ? "alert" : undefined}
+                        className={`-mt-1 text-[10px] font-medium ${showRatingWarning ? "text-red-600 dark:text-red-400" : "text-foreground/60"}`}
+                      >
+                        {showRatingWarning ? "Select a star rating to submit your review." : "Rate this driver"}
+                      </p>
+                    )}
+                  </fieldset>
+                  <label htmlFor="driver-review-comment" className="block text-sm font-semibold">Your comment</label>
+                  <textarea
+                    id="driver-review-comment"
+                    value={newReviewComment}
+                    onChange={(event) => setNewReviewComment(event.target.value)}
+                    maxLength={1000}
+                    rows={4}
+                    required
+                    placeholder="How was your experience with this driver?"
+                    className="w-full rounded-xl border border-card-border bg-background px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-brand-primary/50 resize-y"
+                  />
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <span className="text-xs text-foreground/50">{newReviewComment.length}/1000</span>
+                    <button
+                      type="submit"
+                      disabled={isSubmittingReview || !newReviewComment.trim() || (showRatingWarning && newReviewRating === 0)}
+                      className="px-5 py-2.5 rounded-xl bg-brand-primary text-white font-semibold hover:bg-brand-primary/90 transition-colors disabled:opacity-50"
+                    >
+                      {isSubmittingReview ? "Posting..." : "Post review"}
+                    </button>
+                  </div>
+                </form>
+              ) : null}
+            </div>
+          )}
+
+          {loadingReviews ? (
+            <div className="flex justify-center py-6"><Loader2 className="w-6 h-6 animate-spin text-brand-primary" /></div>
+          ) : reviews.length > 0 ? (
+            <div className="max-h-96 overflow-y-auto pr-2 space-y-3">
+              {reviews.map((review) => {
+                const reviewDate = review.createdAt instanceof Timestamp
+                  ? review.createdAt.toDate()
+                  : review.createdAt instanceof Date
+                    ? review.createdAt
+                    : null;
+                const formattedReviewDate = reviewDate && !Number.isNaN(reviewDate.getTime())
+                  ? reviewDate.toLocaleDateString()
+                  : "Recently";
+                const isOwnReview = user?.uid === review.id;
+                const renderDeleteButton = (className: string) => isOwnReview && (
+                  <button
+                    type="button"
+                    onClick={requestDeleteReview}
+                    disabled={deletingReview}
+                    aria-label="Delete your comment"
+                    title="Delete your comment"
+                    className={className}
+                  >
+                    {deletingReview ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
+                  </button>
+                );
+                return (
+                  <article key={review.id} className="glass-panel rounded-2xl p-3">
+                    <div className="flex flex-col gap-2 md:flex-row md:items-start md:gap-3">
+                      <div className="flex items-center justify-between gap-3 md:block">
+                        <div className="flex min-w-0 items-center gap-3">
+                          <div className="w-10 h-10 rounded-full overflow-hidden bg-brand-primary/10 text-brand-primary flex items-center justify-center font-bold shrink-0">
+                            {review.userImage ? (
+                              <img src={review.userImage} alt="" className="w-full h-full object-cover" />
+                            ) : (
+                              (review.userName || "C").charAt(0).toUpperCase()
+                            )}
+                          </div>
+                          <span className="md:hidden truncate font-semibold text-sm">{review.userName || "Customer"}</span>
+                        </div>
+                        <div className="flex items-center gap-0.5 md:hidden" aria-label={`${review.rating} out of 5 stars`}>
+                          {Array.from({ length: 5 }, (_, index) => (
+                            <Star key={index} className={`w-3.5 h-3.5 ${index < review.rating ? "text-yellow-500 fill-yellow-500" : "text-foreground/20"}`} />
+                          ))}
+                        </div>
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="hidden md:flex flex-wrap items-center gap-x-3 gap-y-1">
+                          <span className="font-semibold text-sm">{review.userName || "Customer"}</span>
+                          <div className="flex items-center gap-0.5" aria-label={`${review.rating} out of 5 stars`}>
+                            {Array.from({ length: 5 }, (_, index) => (
+                              <Star key={index} className={`w-3.5 h-3.5 ${index < review.rating ? "text-yellow-500 fill-yellow-500" : "text-foreground/20"}`} />
+                            ))}
+                          </div>
+                          <time className="text-xs text-gray-400">
+                            {formattedReviewDate}
+                          </time>
+                          {renderDeleteButton("ml-auto p-1.5 rounded-md text-red-600 dark:text-red-400 hover:bg-red-500/10 disabled:opacity-50")}
+                        </div>
+                        <div className="flex items-center justify-end -mt-2 md:hidden">
+                          <time className="text-[10px] text-gray-400 -mt-3">{formattedReviewDate}</time>
+                        </div>
+                        <p className="mt-2 text-sm text-foreground/80 whitespace-pre-wrap break-words">{review.comment}</p>
+                        <div className="flex justify-end md:hidden">
+                          {renderDeleteButton("mt-1 p-1.5 rounded-md text-red-600 dark:text-red-400 hover:bg-red-500/10 disabled:opacity-50")}
+                        </div>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="text-sm text-foreground/60 py-2">No customer reviews yet.</p>
+          )}
+        </section>
       </div>
 
       {!isOwnProfile && (
@@ -460,6 +744,39 @@ export default function DriverProfilePage() {
           reportedUserRole="driver"
           onClose={() => setShowReportOverlay(false)}
         />
+      )}
+
+      {showDeleteConfirmation && (
+        <div
+          className="fixed inset-0 z-[120] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-review-title"
+        >
+          <div className="w-full max-w-sm rounded-2xl border border-gray-200 bg-white p-5 text-gray-900 shadow-2xl dark:border-slate-700 dark:bg-slate-900 dark:text-white">
+            <h3 id="delete-review-title" className="text-lg font-bold">Delete comment?</h3>
+            <p className="mt-2 text-sm text-gray-600 dark:text-gray-300">Delete your review? You can post a new one afterward.</p>
+            <div className="mt-6 grid grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={() => setShowDeleteConfirmation(false)}
+                disabled={deletingReview}
+                className="w-full rounded-xl border border-gray-300 px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-100 disabled:opacity-50 dark:border-slate-600 dark:text-gray-200 dark:hover:bg-slate-800"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={removeReview}
+                disabled={deletingReview}
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-50"
+              >
+                {deletingReview && <Loader2 className="h-4 w-4 animate-spin" />}
+                {deletingReview ? "Deleting..." : "Delete comment"}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* ImageViewer Overlay */}

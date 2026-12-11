@@ -314,15 +314,15 @@ export default function PassengerCategories() {
                           </h3>
                           <p className="text-[10px] md:text-sm text-foreground/60 w-full truncate mt-0.5">{driver.operatingCity || "No city set"}</p>
 
-                          <div className="flex items-center justify-center md:justify-start gap-0.5 mt-1.5 mb-1 w-full">
+                          <div className="flex items-center justify-center md:justify-start gap-0.5 mt-1.5 mb-1 w-full" aria-label={`${(driver.driverRating || 0).toFixed(1)} out of 5 customer rating`}>
                             {[1, 2, 3, 4, 5].map((star) => (
                               <Star
                                 key={star}
-                                className={`w-2 h-2 md:w-3 md:h-3 ${star <= Math.min(5, Math.floor((driver.jobsWon || 0) / 2)) ? "text-yellow-500 fill-yellow-500" : "text-gray-300 dark:text-gray-600 fill-gray-300 dark:fill-gray-600"}`}
+                                className={`w-2 h-2 md:w-3 md:h-3 ${star <= Math.round(driver.driverRating || 0) ? "text-yellow-500 fill-yellow-500" : "text-gray-300 dark:text-gray-600"}`}
                               />
                             ))}
                             <span className="text-[9px] md:text-[10px] font-medium text-gray-500 dark:text-gray-400 ml-1">
-                              Level {Math.min(5, Math.floor((driver.jobsWon || 0) / 2))}
+                              {driver.driverReviewCount ? `${driver.driverRating.toFixed(1)} (${driver.driverReviewCount})` : "No reviews"}
                             </span>
                           </div>
 

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminDb } from "@/lib/firebaseAdmin";
+import { fetchDriverRatings } from "@/lib/driverRatings";
 
 function chunkArray<T>(arr: T[], size: number): T[][] {
   return Array.from({ length: Math.ceil(arr.length / size) }, (v, i) => arr.slice(i * size, i * size + size));
@@ -73,6 +74,7 @@ export async function GET(request: NextRequest) {
         });
       }));
     }
+    const driverRatings = await fetchDriverRatings(adminDb, Array.from(driverIds));
 
     // Fetch services
     const vehicleIds = vehicles.map(v => v.id);
@@ -98,6 +100,8 @@ export async function GET(request: NextRequest) {
       v.driverIsDisabled = dData.isDisabled || false;
       v.driverTicketExpiry = dData.ticketExpiry || null;
       v.driverJobsWon = dData.jobsWon || 0;
+      v.driverRating = driverRatings[v.driverId]?.average || 0;
+      v.driverReviewCount = driverRatings[v.driverId]?.count || 0;
 
       // Extract driverCreatedAt or createdAt for the personal 90-day ticket calculation
       let createdAtStr = null;
