@@ -332,71 +332,73 @@ export default function CategoryVehicles() {
                           </div>
 
                           <div className="px-2 py-3 md:p-5 flex-1 flex flex-col">
-                            <h3 className="text-sm md:text-xl font-bold mb-1 truncate">{v.details.make} {v.details.model}</h3>
-                            <div className="flex flex-wrap items-center gap-x-0.5 md:gap-x-2 gap-y-1 text-[11px] md:text-xs text-foreground/70 font-medium mb-2">
-                              <span>{v.details.year}</span>
+                            <Link href={`/driver/profile/${v.driverId}`} className="flex flex-1 flex-col">
+                              <h3 className="text-sm md:text-xl font-bold mb-1 truncate">{v.details.make} {v.details.model}</h3>
+                              <div className="flex flex-wrap items-center gap-x-0.5 md:gap-x-2 gap-y-1 text-[11px] md:text-xs text-foreground/70 font-medium mb-2">
+                                <span>{v.details.year}</span>
 
-                              {v.details.color && (
-                                <>
-                                  <span className="opacity-50">•</span>
-                                  <span className="capitalize">{v.details.color}</span>
-                                </>
-                              )}
-
-                              {v.details.seats && !["airplane", "ship", "motorbike", "keke", "truck"].includes(v.category) && (
-                                <>
-                                  <span className="opacity-50">•</span>
-                                  <span>{v.details.seats} Seats</span>
-                                </>
-                              )}
-
-                              {v.details.totalCapacity && ["airplane", "ship"].includes(v.category) && (
-                                <>
-                                  <span className="opacity-50">•</span>
-                                  <span>{v.details.totalCapacity} Cap.</span>
-                                </>
-                              )}
-
-                              {v.details.payloadCapacity && ["truck"].includes(v.category) && (
-                                <>
-                                  <span className="opacity-50">•</span>
-                                  <span>{v.details.payloadCapacity} T Payload</span>
-                                </>
-                              )}
-
-                              {v.details.ac !== undefined && !["airplane", "ship", "motorbike", "keke", "truck"].includes(v.category) && (
-                                <>
-                                  <span className="opacity-50">•</span>
-                                  <span>{v.details.ac ? "AC" : "No AC"}</span>
-                                </>
-                              )}
-                            </div>
-
-                            <div className="mb-1 md:mb-4 mt-1 w-full">
-                              <Link href={`/driver/profile/${v.driverId}`} className="capitalize text-[12px] md:text-sm font-bold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 hover:underline flex items-center mb-0 transition-colors w-full max-w-full">
-                                {user?.uid === v.driverId ? (
-                                  <span className="truncate">Customer&apos;s View</span>
-                                ) : (
+                                {v.details.color && (
                                   <>
-                                    <span className="truncate">{v.driverName}</span>
-                                    <span className="flex-shrink-0 whitespace-nowrap">&nbsp;Profile</span>
+                                    <span className="opacity-50">•</span>
+                                    <span className="capitalize">{v.details.color}</span>
                                   </>
                                 )}
-                              </Link>
-                              {(v.driverState || v.driverCity) && (
-                                <p className="-mt-0.5 text-[10px] md:text-xs text-gray-500 dark:text-gray-400 font-medium">
-                                  {[v.driverState, v.driverCity].filter(Boolean).join("/")}
-                                </p>
-                              )}
-                              <div className="flex items-center gap-0.5 mt-1" aria-label={`${(v.driverRating || 0).toFixed(1)} out of 5 customer rating`}>
-                                {[1, 2, 3, 4, 5].map((star) => (
-                                  <Star key={star} className={`w-3 h-3 ${star <= Math.round(v.driverRating || 0) ? "text-yellow-500 fill-yellow-500" : "text-gray-300 dark:text-gray-600"}`} />
-                                ))}
-                                <span className="text-[9px] md:text-[10px] text-foreground/60 ml-1">
-                                  {v.driverReviewCount ? `${v.driverRating.toFixed(1)} (${v.driverReviewCount})` : "No reviews"}
-                                </span>
+
+                                {v.details.seats && !["airplane", "ship", "motorbike", "keke", "truck"].includes(v.category) && (
+                                  <>
+                                    <span className="opacity-50">•</span>
+                                    <span>{v.details.seats} Seats</span>
+                                  </>
+                                )}
+
+                                {v.details.totalCapacity && ["airplane", "ship"].includes(v.category) && (
+                                  <>
+                                    <span className="opacity-50">•</span>
+                                    <span>{v.details.totalCapacity} Cap.</span>
+                                  </>
+                                )}
+
+                                {v.details.payloadCapacity && ["truck"].includes(v.category) && (
+                                  <>
+                                    <span className="opacity-50">•</span>
+                                    <span>{v.details.payloadCapacity} T Payload</span>
+                                  </>
+                                )}
+
+                                {v.details.ac !== undefined && !["airplane", "ship", "motorbike", "keke", "truck"].includes(v.category) && (
+                                  <>
+                                    <span className="opacity-50">•</span>
+                                    <span>{v.details.ac ? "AC" : "No AC"}</span>
+                                  </>
+                                )}
                               </div>
-                            </div>
+
+                              <div className="mb-1 md:mb-4 mt-1 w-full">
+                                <div className="capitalize text-[12px] md:text-sm font-bold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 hover:underline flex items-center mb-0 transition-colors w-full max-w-full">
+                                  {user?.uid === v.driverId ? (
+                                    <span className="truncate">Customer&apos;s View</span>
+                                  ) : (
+                                    <>
+                                      <span className="truncate">{v.driverName}</span>
+                                      <span className="flex-shrink-0 whitespace-nowrap">&nbsp;Profile</span>
+                                    </>
+                                  )}
+                                </div>
+                                {(v.driverState || v.driverCity) && (
+                                  <p className="-mt-0.5 text-[10px] md:text-xs text-gray-500 dark:text-gray-400 font-medium">
+                                    {[v.driverState, v.driverCity].filter(Boolean).join("/")}
+                                  </p>
+                                )}
+                                <div className="flex items-center gap-0.5 mt-1" aria-label={`${(v.driverRating || 0).toFixed(1)} out of 5 customer rating`}>
+                                  {[1, 2, 3, 4, 5].map((star) => (
+                                    <Star key={star} className={`w-3 h-3 ${star <= Math.round(v.driverRating || 0) ? "text-yellow-500 fill-yellow-500" : "text-gray-300 dark:text-gray-600"}`} />
+                                  ))}
+                                  <span className="text-[9px] md:text-[10px] text-foreground/60 ml-1">
+                                    {v.driverReviewCount ? `${v.driverRating.toFixed(1)} (${v.driverReviewCount})` : "No reviews"}
+                                  </span>
+                                </div>
+                              </div>
+                            </Link>
 
                             <div className="mt-auto flex gap-2 w-full border-t border-card-border pt-2 md:pt-3">
                               {user?.uid === v.driverId ? (
