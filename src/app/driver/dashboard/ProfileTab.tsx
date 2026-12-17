@@ -401,7 +401,7 @@ export default function ProfileTab({ profile, userId, onSignOut }: { profile: an
       
       let timeLeftStr = "";
       if (daysLeft > 0) {
-        timeLeftStr = `${daysLeft}d`;
+        timeLeftStr = `${daysLeft} day${daysLeft === 1 ? "" : "s"}`;
       } else if (hoursLeft > 0) {
         timeLeftStr = `${hoursLeft}hr`;
       } else if (minutesLeft > 0) {
