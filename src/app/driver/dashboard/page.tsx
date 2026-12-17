@@ -4,8 +4,13 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useAuth } from "@/context/AuthContext";
-import { LogOut, User as UserIcon, Car, MessageCircle, Loader2, AlertTriangle, XCircle } from "lucide-react";
+import { LogOut, User as UserIcon, Car, MessageCircle, Loader2, AlertTriangle, XCircle, Ticket } from "lucide-react";
 import { useChat } from "@/context/ChatContext";
+import { sendTicketExpiredEmail } from "@/actions/notify";
+import { db } from "@/lib/firebase";
+import { hasValidTicket, parseDateInput, freeTicketPlanDays } from "@/lib/constants";
+import { doc, onSnapshot } from "firebase/firestore";
+import { toast } from "react-hot-toast";
 import ProfileTab from "./ProfileTab";
 import VehiclesTab from "./VehiclesTab";
 import MessagesTab from "./MessagesTab";
@@ -16,6 +21,12 @@ export default function DriverDashboard() {
   const { totalUnread } = useChat();
   const [activeTab, setActiveTab] = useState<"profile" | "vehicles" | "messages">("profile");
   const [showSignOutModal, setShowSignOutModal] = useState(false);
+  const [ticketPolicy, setTicketPolicy] = useState<{
+    userId: string;
+    startTicketCollection: boolean;
+    ticketCollectionStartedAt: unknown;
+  } | null>(null);
+  const [dismissedTicketPromptFor, setDismissedTicketPromptFor] = useState<string | null>(null);
 
   useEffect(() => {
     const searchParams = new URLSearchParams(window.location.search);
@@ -41,6 +52,70 @@ export default function DriverDashboard() {
       }
     }
   }, [user, profile, loading, router]);
+
+  useEffect(() => {
+    if (!user) return;
+    return onSnapshot(doc(db, "adminSettings", "pricing"), (snapshot) => {
+      const data = snapshot.exists() ? snapshot.data() : {};
+      setTicketPolicy({
+        userId: user.uid,
+        startTicketCollection: data.startTicketCollection ?? true,
+        ticketCollectionStartedAt: data.ticketCollectionStartedAt ?? null,
+      });
+    }, (error) => {
+      console.error("Error listening to ticket policy:", error);
+      toast.error("Unable to verify your driver ticket status. Please refresh the dashboard.");
+    });
+  }, [user]);
+
+  const activeTicketPolicy = ticketPolicy?.userId === user?.uid ? ticketPolicy : null;
+  let expiredTicketAt: number | null = null;
+  if (
+    user &&
+    profile?.role === "driver" &&
+    profile.isApproved &&
+    activeTicketPolicy &&
+    !hasValidTicket(
+      profile.ticketExpiry,
+      activeTicketPolicy.startTicketCollection,
+      profile.driverCreatedAt || profile.createdAt,
+      activeTicketPolicy.ticketCollectionStartedAt
+    )
+  ) {
+    const collectionStart = parseDateInput(activeTicketPolicy.ticketCollectionStartedAt) || new Date();
+    const driverStart = parseDateInput(profile.driverCreatedAt || profile.createdAt) || collectionStart;
+    const freePeriodEnd = Math.max(driverStart.getTime(), collectionStart.getTime())
+      + freeTicketPlanDays * 24 * 60 * 60 * 1000;
+    const purchasedTicketEnd = parseDateInput(profile.ticketExpiry)?.getTime() ?? 0;
+    expiredTicketAt = Math.max(freePeriodEnd, purchasedTicketEnd);
+  }
+
+  useEffect(() => {
+    if (!user || expiredTicketAt === null) return;
+
+    void user.getIdToken()
+      .then(sendTicketExpiredEmail)
+      .then((result) => {
+        if (!result.success) {
+          console.error("Ticket-expiry email was not sent:", result.error);
+          toast.error("We couldn't send your ticket-expiry email. Please try again later.");
+        }
+      })
+      .catch((error) => {
+        console.error("Error requesting ticket-expiry email:", error);
+        toast.error("We couldn't send your ticket-expiry email. Please try again later.");
+      });
+  }, [user, expiredTicketAt]);
+
+  const dismissedKey = user ? `ticketExpiredDismissed_${user.uid}` : "";
+  const showTicketExpiredOverlay = Boolean(
+    user &&
+    expiredTicketAt !== null &&
+    profile?.role === "driver" &&
+    profile.isApproved &&
+    dismissedTicketPromptFor !== user.uid &&
+    (typeof window === "undefined" || window.sessionStorage.getItem(dismissedKey) !== "true")
+  );
 
   if (loading || !user || !profile || !profile.isApproved) {
     return (
@@ -202,6 +277,44 @@ export default function DriverDashboard() {
         {activeTab === "vehicles" && <VehiclesTab userId={user.uid} vipStars={profile.vipStars || 0} ticketExpiry={profile.ticketExpiry} lastTicketDays={profile.lastTicketDays} />}
         {activeTab === "messages" && <MessagesTab userId={user.uid} />}
       </main>
+
+      {showTicketExpiredOverlay && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="ticket-expired-title"
+            className="w-full max-w-md rounded-3xl border border-amber-200 bg-white p-7 text-center shadow-2xl dark:border-amber-900 dark:bg-slate-900"
+          >
+            <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-full bg-amber-100 dark:bg-amber-900/30">
+              <Ticket className="h-8 w-8 text-amber-600 dark:text-amber-400" />
+            </div>
+            <h2 id="ticket-expired-title" className="mb-2 text-2xl font-black text-slate-900 dark:text-white">
+              Driver ticket expired
+            </h2>
+            <p className="mb-7 text-sm leading-6 text-slate-600 dark:text-slate-400">
+              Your driver ticket is no longer active. Purchase a ticket to continue using driver services.
+            </p>
+            <div className="flex flex-col-reverse gap-3 sm:flex-row">
+              <button
+                onClick={() => {
+                  sessionStorage.setItem(dismissedKey, "true");
+                  setDismissedTicketPromptFor(user.uid);
+                }}
+                className="flex-1 rounded-xl bg-slate-100 px-5 py-3 font-bold text-slate-700 transition-colors hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={() => router.push("/driver/ticket")}
+                className="flex-1 rounded-xl bg-brand-primary px-5 py-3 font-bold text-white shadow-lg shadow-brand-primary/20 transition-colors hover:opacity-90"
+              >
+                Purchase Ticket
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Sign Out Confirmation Modal */}
       {showSignOutModal && (

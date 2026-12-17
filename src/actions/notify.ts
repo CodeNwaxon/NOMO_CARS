@@ -3,6 +3,7 @@
 import { getAuth } from "firebase-admin/auth";
 import { sendEmail } from "@/lib/email";
 import { getAdminDb } from "@/lib/firebaseAdmin"; // Ensure we use firebaseAdmin for server-side queries if needed
+import { sendTicketExpiryEmail as sendTicketExpiryEmailForDriver } from "@/lib/ticketExpiryEmail";
 
 function escapeEmailHtml(value: string): string {
   return value.replace(/[&<>"']/g, (character) => {
@@ -118,6 +119,33 @@ export async function sendBidStatusEmail(
   } catch (error) {
     console.error("Error sending bid status email:", error);
     return { success: false, error: "Failed to send bid status email" };
+  }
+}
+
+export async function sendTicketExpiredEmail(idToken: string) {
+  try {
+    if (!idToken) {
+      return { success: false, error: "Missing authentication token" };
+    }
+
+    const caller = await getAuth().verifyIdToken(idToken);
+    const db = getAdminDb();
+    const userRef = db.collection("users").doc(caller.uid);
+    const pricingRef = db.collection("adminSettings").doc("pricing");
+    const [userSnapshot, pricingSnapshot] = await Promise.all([
+      userRef.get(),
+      pricingRef.get(),
+    ]);
+
+    if (!userSnapshot.exists) {
+      return { success: false, error: "Driver profile not found" };
+    }
+
+    const pricingData = pricingSnapshot.exists ? pricingSnapshot.data() : undefined;
+    return sendTicketExpiryEmailForDriver(caller.uid, userSnapshot.data()!, pricingData);
+  } catch (error) {
+    console.error("Error sending ticket-expiry email:", error);
+    return { success: false, error: "Failed to send ticket-expiry email" };
   }
 }
 

@@ -31,6 +31,7 @@ interface UserProfile {
   passengerStars?: number;
   vipExpiry?: string;
   ticketExpiry?: string;
+  driverCreatedAt?: unknown;
   lastTicketPrice?: number;
   lastTicketDays?: number;
   createdAt?: any;

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getAdminDb } from "@/lib/firebaseAdmin";
 import { sendEmail } from "@/lib/email";
 import { sendInactiveUserReminders } from "@/lib/inactiveUserReminders";
+import { sendTicketExpiryEmail } from "@/lib/ticketExpiryEmail";
 
 // This is designed to be triggered by a Vercel Cron Job daily
 export async function GET(request: Request) {
@@ -125,6 +126,26 @@ export async function GET(request: Request) {
       }
     }
 
+    const driverSnapshot = await adminDb.collection("users")
+      .where("role", "==", "driver")
+      .get();
+    let ticketExpiredEmailCount = 0;
+    let ticketExpiredEmailFailedCount = 0;
+
+    for (const driverDoc of driverSnapshot.docs) {
+      const result = await sendTicketExpiryEmail(
+        driverDoc.id,
+        driverDoc.data(),
+        pricingData ?? undefined
+      );
+      if (result.sent) {
+        ticketExpiredEmailCount++;
+      } else if (!result.success) {
+        ticketExpiredEmailFailedCount++;
+        console.error(`Failed to send ticket-expiry email for driver ${driverDoc.id}:`, result.error);
+      }
+    }
+
     const inactiveReminderResults = await sendInactiveUserReminders(adminDb, now);
 
     // User history clearing only hides transactions. Remove records after 365 days.
@@ -167,8 +188,10 @@ export async function GET(request: Request) {
     if (requestDeletesInBatch > 0) await requestBatch.commit();
 
     return NextResponse.json({
-      success: inactiveReminderResults.failedCount === 0,
+      success: inactiveReminderResults.failedCount === 0 && ticketExpiredEmailFailedCount === 0,
       emailedCount,
+      ticketExpiredEmailCount,
+      ticketExpiredEmailFailedCount,
       inactiveReminderSentCount: inactiveReminderResults.sentCount,
       inactiveReminderFailedCount: inactiveReminderResults.failedCount,
       deletedTransactionCount,
